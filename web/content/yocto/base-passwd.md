@@ -5,13 +5,13 @@ weight = 2
 
 # base-passwd
 
-Version 3.6.8, in the image. Read from poky commit `682da15addebe9292c26e9d0f3877fd2712fa7b5` (scarthgap).
+Version 3.6.6, in the image. Read from poky commit [`d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1) (walnascar, 5.2.4).
 
 `base-passwd` provides the initial `/etc/passwd` and `/etc/group`, both in the image and in the sysroots of recipes that create users. The source is Debian's package of the same name, which also contains `update-passwd`, a small C tool that syncs an existing system with the master files.
 
 ## The recipe
 
-`meta/recipes-core/base-passwd/base-passwd_3.6.8.bb`, in file order. Checksums are shortened.
+[`meta/recipes-core/base-passwd/base-passwd_3.6.6.bb`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/base-passwd/base-passwd_3.6.6.bb), in file order. Checksums are shortened.
 
 ### Metadata
 
@@ -133,7 +133,7 @@ done
 This is never called as a function; its body is used as the text of a script.
 
 - First loop: copies the master files to `/etc/passwd` and `/etc/group` in the sysroot of the recipe being built.
-- Second loop: runs the scripts staged by `useradd.bbclass`, which may have been waiting for `/etc/passwd`. `[ -f ]` covers the case where the glob matches nothing.
+- Second loop: runs the scripts staged by [`useradd.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/useradd.bbclass), which may have been waiting for `/etc/passwd`. `[ -f ]` covers the case where the glob matches nothing.
 - `\$`: keeps the variable literal while the script is written out by the next function.
 
 ### Staging the script
@@ -152,7 +152,7 @@ base_passwd_tweaksysroot () {
 
 - `SYSROOT_DIRS`: also stages `/etc`. `do_install` puts nothing there, so it appears to have no effect.
 - `SYSROOT_PREPROCESS_FUNCS`: runs the function during `do_populate_sysroot`.
-- The function writes the text above to `/usr/bin/postinst-base-passwd`. `staging.bbclass` runs any `/usr/bin/postinst-*` file when it fills a sysroot.
+- The function writes the text above to `/usr/bin/postinst-base-passwd`. [`staging.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) runs any `/usr/bin/postinst-*` file when it fills a sysroot.
 
 ### Generating the preinst
 
@@ -216,14 +216,14 @@ ${sbindir}/update-passwd
 
 **Build time.** The recipe sets no `DEPENDS` of its own. The classes add:
 
-- `autoconf-native`, `automake-native`, `libtool-native` and `libtool-cross`, from `autotools.bbclass`
-- the cross compiler, compiler runtime and libc, from `base.bbclass`
+- `autoconf-native`, `automake-native`, `libtool-native` and `libtool-cross`, from [`autotools.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/autotools.bbclass)
+- the cross compiler, compiler runtime and libc, from [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass)
 - `xz-native` for `do_unpack`, because the source is a `.tar.xz`
 - `libselinux`, only if `selinux` is in `DISTRO_FEATURES`; poky does not set it
 
 **Runtime.** The recipe sets no `RDEPENDS` or `RRECOMMENDS`. The compiled `update-passwd` is in `base-passwd-update`, so any automatic libc dependency lands on that package and not on `base-passwd`.
 
-**Pulled in by.** `packagegroup-core-boot` lists it in `RDEPENDS`, and so does `sysvinit`, which also has it in `DEPENDS`. `useradd.bbclass` adds it to `DEPENDS` for target recipes and to `RDEPENDS` of each package in `USERADD_PACKAGES`.
+**Pulled in by.** `packagegroup-core-boot` lists it in `RDEPENDS`, and so does `sysvinit`, which also has it in `DEPENDS`. [`useradd.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/useradd.bbclass) adds it to `DEPENDS` for target recipes and to `RDEPENDS` of each package in `USERADD_PACKAGES`.
 
 ## An empty package with a preinst
 
@@ -237,7 +237,7 @@ Because of the existence check, upgrading `base-passwd` on a running device neve
 
 `base_passwd_tweaksysroot` stages a `postinst-base-passwd` script in the sysroot. When another recipe's sysroot is populated, the script installs the master files as `/etc/passwd` and `/etc/group` there, then runs any `postinst-useradd-*` scripts. This lets `do_install` in a `useradd` recipe refer to its users by name, for example with `chown`.
 
-`base-passwd` is in `SIGGEN_EXCLUDERECIPES_ABISAFE` in `meta/conf/layer.conf`, so changing it does not trigger a rebuild of the target recipes that depend on it. Images are the exception and are rebuilt.
+`base-passwd` is in `SIGGEN_EXCLUDERECIPES_ABISAFE` in [`meta/conf/layer.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/layer.conf), so changing it does not trigger a rebuild of the target recipes that depend on it. Images are the exception and are rebuilt.
 
 ## What the patches change
 
@@ -249,10 +249,10 @@ The `sgx` group is a static entry for a reason given in its patch: udev needs th
 
 ## Root password
 
-The empty root password is only the starting point. `rootfs-postcommands.bbclass` runs `zap_empty_root_password`, which puts the `*` back, unless `IMAGE_FEATURES` contains `debug-tweaks` or `empty-root-password`. The default `local.conf` enables `debug-tweaks`, so root logs in without a password. Removing it for production locks the root password until one is set, for example with `extrausers`.
+The empty root password is only the starting point. [`rootfs-postcommands.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/rootfs-postcommands.bbclass) runs `zap_empty_root_password`, which puts the `*` back, unless `IMAGE_FEATURES` contains `empty-root-password`. The default `local.conf` enables it, together with `allow-empty-password` and `allow-root-login`, so root logs in without a password. These three replace the `debug-tweaks` feature, which was removed. Leaving out `empty-root-password` for production locks the root password until one is set, for example with `extrausers`.
 
 ## Customising
 
 `do_install` rewrites two values in `passwd.master`: root's home directory comes from `ROOT_HOME` (`/home/root` by default, `/root` with the systemd init manager include) and the `nologin` path from `NOLOGIN`. `ROOT_HOME` belongs in the distro configuration or `local.conf`, because other recipes use it too.
 
-For a new system user, `useradd.bbclass` in the recipe that needs it is usually a better fit than another patch here.
+For a new system user, [`useradd.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/useradd.bbclass) in the recipe that needs it is usually a better fit than another patch here.
