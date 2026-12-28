@@ -5,22 +5,21 @@ weight = 3
 
 # busybox
 
-Version 1.36.1, in the image. Read from poky commit `682da15addebe9292c26e9d0f3877fd2712fa7b5` (scarthgap).
+Version 1.37.0, in the image. Read from poky commit [`d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1) (walnascar, 5.2.4).
 
 `busybox` provides the shell, the core command line tools, `login` and `getty`, the DHCP client, syslog and the hardware clock tool, all as applets of one program. The recipe builds that program twice, once for the applets that need setuid root and once for everything else, and registers every applet with `update-alternatives` so that full-size tools can replace them.
 
 ## The recipe
 
-`meta/recipes-core/busybox/busybox_1.36.1.bb` holds the version and the sources. Everything else is in `meta/recipes-core/busybox/busybox.inc`, which it requires on its first line. Checksums are shortened and cuts are marked with `...`.
+[`meta/recipes-core/busybox/busybox_1.37.0.bb`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox_1.37.0.bb) holds the version and the sources. Everything else is in [`meta/recipes-core/busybox/busybox.inc`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox.inc), which it requires on its first line. Checksums are shortened and cuts are marked with `...`.
 
-### Sources (busybox_1.36.1.bb)
+### Sources (busybox_1.37.0.bb)
 
 ```bitbake
 require busybox.inc
 
 SRC_URI = "https://busybox.net/downloads/busybox-${PV}.tar.bz2;name=tarball \
            file://0001-depmod-Ignore-.debug-directories.patch \
-           file://busybox-udhcpc-no_deconfig.patch \
            ...
            file://defconfig \
            ...
@@ -31,30 +30,30 @@ SRC_URI = "https://busybox.net/downloads/busybox-${PV}.tar.bz2;name=tarball \
            ${@["", "file://mdev.cfg"][(d.getVar('VIRTUAL-RUNTIME_dev_manager') == 'busybox-mdev')]} \
            file://syslog.cfg \
            ...
-           file://CVE-2024-58251.patch \
+           file://CVE-2023-39810.patch \
            "
-SRC_URI:append:libc-musl = " file://musl.cfg "
-# TODO http://lists.busybox.net/pipermail/busybox/2023-January/090078.html
-SRC_URI:append:x86 = " file://sha_accel.cfg"
+SRC_URI:append:libc-musl = " file://musl.cfg"
+SRC_URI:append:x86-64 = " file://sha_accel.cfg"
 SRC_URI[tarball.sha256sum] = "..."
 ```
 
 - `defconfig`: the base configuration. It replaces upstream's.
 - `*.cfg`: kconfig fragments merged on top of it, in `SRC_URI` order.
-- `init.cfg`, `rcS.default`, `mdev.cfg`: the `["", x][condition]` form indexes a list with a boolean. They are added only when BusyBox is the init or device manager, so not with sysvinit and udev.
-- `musl.cfg`: turns off options that do not suit musl, such as the RPC-based ones and `CONFIG_FEATURE_MOUNT_NFS`.
-- `sha_accel.cfg`: turns off the SHA hardware acceleration. The override is `x86`, which means 32-bit only; `qemux86-64` has `x86-64` in `OVERRIDES` and does not get it.
+- [`init.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/init.cfg), `rcS.default`, [`mdev.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/mdev.cfg): the `["", x][condition]` form indexes a list with a boolean. They are added only when BusyBox is the init or device manager, so not with sysvinit and udev.
+- [`musl.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/musl.cfg): turns off options that do not suit musl, such as the RPC-based ones and `CONFIG_FEATURE_MOUNT_NFS`.
+- [`sha_accel.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/sha_accel.cfg): turns on the SHA hardware acceleration, on 64-bit x86 only. [`sha1sum.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/sha1sum.cfg) and [`sha256sum.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/sha256sum.cfg) turn it off for everything else. This one is appended, so it is merged last and wins.
 - The other local files are init scripts, their configuration, the udhcpc scripts and the ptest runner.
 
-There are 31 patches. The interesting ones:
+There are 17 patches. The interesting ones:
 
-- 18 carry a `CVE:` tag, covering 15 CVEs. `awk` has the most, and `tar`, `wget`, `netstat`, `ash` and the DHCPv6 client are among the others.
-- `busybox-udhcpc-no_deconfig.patch`: adds a `-D` option to udhcpc, to renew a lease without taking the interface down.
-- `fail_on_no_media.patch`: makes `mount` stop when there is no media instead of trying every filesystem type. Upstream rejected it.
-- `recognize_connmand.patch`: makes `ifup` treat ConnMan as a DHCP client.
-- `0001-depmod-Ignore-.debug-directories.patch`: skips the split debug files that Yocto puts next to kernel modules.
-- `busybox-cross-menuconfig.patch`: lets `menuconfig` use the ncurses from the sysroot.
-- `makefile-libbb-race.patch`: builds `libbb` last, to avoid a race in parallel builds.
+- Three carry a `CVE:` tag. Two of them fix CVE-2022-28391, where DNS results could send escape sequences to the terminal, and the third is CVE-2023-39810, a path traversal when unpacking archives.
+- [`busybox-1.36.1-no-cbq.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/busybox-1.36.1-no-cbq.patch): removes CBQ support from `tc`, because the kernel headers no longer have it.
+- [`0001-syslogd-fix-wrong-OPT_locallog-flag-detection.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/0001-syslogd-fix-wrong-OPT_locallog-flag-detection.patch): without it, `syslogd` logs nothing locally.
+- [`fail_on_no_media.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/fail_on_no_media.patch): makes `mount` stop when there is no media instead of trying every filesystem type. Upstream rejected it.
+- [`recognize_connmand.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/recognize_connmand.patch): makes `ifup` treat ConnMan as a DHCP client.
+- [`0001-depmod-Ignore-.debug-directories.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/0001-depmod-Ignore-.debug-directories.patch): skips the split debug files that Yocto puts next to kernel modules.
+- [`busybox-cross-menuconfig.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/busybox-cross-menuconfig.patch): lets `menuconfig` use the ncurses from the sysroot.
+- [`makefile-libbb-race.patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/makefile-libbb-race.patch): builds `libbb` last, to avoid a race in parallel builds.
 
 ### Metadata and build variables (busybox.inc)
 
@@ -65,7 +64,7 @@ DEPENDS += "kern-tools-native virtual/crypt"
 
 # bzip2 applet in busybox is based on lightly-modified bzip2-1.0.4 source
 # the GPL is version 2 only
-LICENSE = "GPL-2.0-only & bzip2-1.0.4"
+LICENSE = "GPL-2.0-only & bzip2-1.0.6"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=... \
                     file://archival/libarchive/bz/LICENSE;md5=..."
 
@@ -108,7 +107,7 @@ INITSCRIPT_PARAMS:${PN}-hwclock = "start 40 S . stop 20 0 1 6 ."
 ```
 
 - `PACKAGES`: the split packages contain only scripts and configuration. The code of every applet is in the main package.
-- `INITSCRIPT_*`: one init script per package, registered by `update-rc.d.bbclass`.
+- `INITSCRIPT_*`: one init script per package, registered by [`update-rc.d.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/update-rc.d.bbclass).
 - `hwclock.sh`: sets the system time from the RTC early in boot (`S`, priority 40) and writes it back in runlevels 0, 1 and 6. `mdev` starts at `S` priority 04. The others use the class default, `defaults`.
 
 ### Dependencies between the packages
@@ -133,7 +132,7 @@ inherit cml1 systemd update-rc.d ptest
 RDEPENDS:${PN}-ptest = "zip"
 ```
 
-- `SYSTEMD_SERVICE`: names the unit only if `syslog.cfg` is still in `SRC_URI`, so a layer can drop syslog by removing that file.
+- `SYSTEMD_SERVICE`: names the unit only if [`syslog.cfg`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/busybox/busybox/syslog.cfg) is still in `SRC_URI`, so a layer can drop syslog by removing that file.
 - `RCONFLICTS`: only one syslog daemon can be installed.
 - `RRECOMMENDS`: `udhcpc` needs a script to apply the lease it gets, and that script is in the `-udhcpc` package.
 - `busybox-inittab`: a separate recipe, needed only with BusyBox init.
@@ -207,7 +206,7 @@ do_prepare_config () {
 	export KCONFIG_NOTIMESTAMP=1
 
 	sed -e '/CONFIG_STATIC/d' \
-		< ${WORKDIR}/defconfig > ${S}/.config
+		< ${UNPACKDIR}/defconfig > ${S}/.config
 	echo "# CONFIG_STATIC is not set" >> .config
 	for i in 'CROSS' 'DISTRO FEATURES'; do echo "### $i"; done >> \
 		${S}/.config
@@ -250,7 +249,7 @@ do_configure () {
 ```
 
 - `merge_config.sh -m`: merges the fragments over the prepared `.config`. The last one to set an option wins, so a fragment also overrides the distro feature settings.
-- `find_cfgs`: from `cml1.bbclass`, returns every `.cfg` file in `SRC_URI`.
+- `find_cfgs`: from [`cml1.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/cml1.bbclass), returns every `.cfg` file in `SRC_URI`.
 - `cml1_do_configure`: runs `make oldconfig` and accepts the default for every new option.
 - `.config.orig`: `do_compile` changes `.config` several times and needs the original back.
 
@@ -349,9 +348,13 @@ do_install () {
 	sed -i "s:^/bin/:BASE_BINDIR/:" busybox.links*
 	sed -i "s:^/sbin/:BASE_SBINDIR/:" busybox.links*
 	...
-	# Move arch/link to BINDIR to match coreutils
+	# Move arch/base32/link to BINDIR to match coreutils
 	sed -i "s:^BASE_BINDIR/arch:BINDIR/arch:" busybox.links*
+	sed -i "s:^BASE_BINDIR/base32:BINDIR/base32:" busybox.links*
 	sed -i "s:^BASE_BINDIR/link:BINDIR/link:" busybox.links*
+
+	# Move start-stop-daemon to SBINDIR to match dpkg
+	sed -i "s:^BASE_SBINDIR/start-stop-daemon:SBINDIR/start-stop-daemon:" busybox.links*
 
 	sed -i "s:^BASE_BINDIR/:${base_bindir}/:" busybox.links*
 	sed -i "s:^BASE_SBINDIR/:${base_sbindir}/:" busybox.links*
@@ -359,7 +362,7 @@ do_install () {
 ```
 
 - Two passes through placeholders: BusyBox hardcodes `/bin`, `/usr/bin` and so on. The placeholders keep one replacement from matching the output of another, which would happen with `usrmerge`, where `base_bindir` is `/usr/bin`.
-- `arch`, `link`: alternatives need the same link path in every package that provides the command.
+- `arch`, `base32`, `link` and `start-stop-daemon`: alternatives need the same link path in every package that provides the command.
 
 ### do_install: the binaries
 
@@ -405,24 +408,24 @@ do_install () {
 
 ```bitbake
 	if grep -q "CONFIG_SYSLOGD=y" ${B}/.config; then
-		install -m 0755 ${WORKDIR}/syslog ${D}${sysconfdir}/init.d/syslog
-		install -m 644 ${WORKDIR}/syslog-startup.conf ${D}${sysconfdir}/syslog-startup.conf
-		install -m 644 ${WORKDIR}/syslog.conf ${D}${sysconfdir}/syslog.conf
+		install -m 0755 ${UNPACKDIR}/syslog ${D}${sysconfdir}/init.d/syslog
+		install -m 644 ${UNPACKDIR}/syslog-startup.conf ${D}${sysconfdir}/syslog-startup.conf
+		install -m 644 ${UNPACKDIR}/syslog.conf ${D}${sysconfdir}/syslog.conf
 	fi
 	...
 	if grep -q "CONFIG_UDHCPC=y" ${B}/.config; then
 		install -d ${D}${sysconfdir}/udhcpc.d
 		install -d ${D}${datadir}/udhcpc
-		install -m 0755 ${WORKDIR}/simple.script ${D}${sysconfdir}/udhcpc.d/50default
+		install -m 0755 ${UNPACKDIR}/simple.script ${D}${sysconfdir}/udhcpc.d/50default
 		sed -i "s:/SBIN_DIR/:${base_sbindir}/:" ${D}${sysconfdir}/udhcpc.d/50default
-		install -m 0755 ${WORKDIR}/default.script ${D}${datadir}/udhcpc/default.script
+		install -m 0755 ${UNPACKDIR}/default.script ${D}${datadir}/udhcpc/default.script
 	fi
 	if grep -q "CONFIG_INETD=y" ${B}/.config; then
 		...
 	fi
 	...
 	if grep -q "CONFIG_INIT=y" ${B}/.config && ${@bb.utils.contains('VIRTUAL-RUNTIME_init_manager','busybox','true','false',d)}; then
-		install -D -m 0755 ${WORKDIR}/rcS ${D}${sysconfdir}/init.d/rcS
+		install -D -m 0755 ${UNPACKDIR}/rcS ${D}${sysconfdir}/init.d/rcS
 		...
 	fi
 ```
@@ -472,7 +475,7 @@ do_install_ptest () {
 }
 ```
 
-- `PTEST_BINDIR`: makes `ptest.bbclass` create a directory of links to the BusyBox applets, so the tests run those even if another package owns the command.
+- `PTEST_BINDIR`: makes [`ptest.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/ptest.bbclass) create a directory of links to the BusyBox applets, so the tests run those even if another package owns the command.
 - `.config`: the test suite reads it to skip tests for options that are off.
 
 ### Registering the applets as alternatives
@@ -626,9 +629,9 @@ RPROVIDES:${PN} += "${@bb.utils.contains('DISTRO_FEATURES', 'usrmerge', '/bin/sh
 
 **Build time.** The recipe sets `kern-tools-native` and `virtual/crypt` (`libxcrypt`). The classes add:
 
-- the cross compiler, compiler runtime and libc, from `base.bbclass`
-- `update-rc.d` and `initscripts`, from `update-rc.d.bbclass`, because `sysvinit` is in `DISTRO_FEATURES`
-- `virtual/update-alternatives` (`opkg-utils`), from `update-alternatives.bbclass`
+- the cross compiler, compiler runtime and libc, from [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass)
+- `update-rc.d` and `initscripts`, from [`update-rc.d.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/update-rc.d.bbclass), because `sysvinit` is in `DISTRO_FEATURES`
+- `virtual/update-alternatives` (`opkg-utils`), from [`update-alternatives.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/update-alternatives.bbclass)
 - `update-rc.d-native` and `virtual/update-alternatives-native`, needed only when the packages are written and installed into the image
 
 **Runtime.** The recipe itself sets:
@@ -647,9 +650,9 @@ The classes add `update-alternatives-opkg` as a dependency of the packages that 
 
 ## Two binaries
 
-A BusyBox binary has one owner and one set of mode bits for all its applets. If one applet needs setuid root, they all start with it. The split limits this to a small program. With the default configuration, `busybox.suid` contains seven applets: `login`, `passwd`, `su`, `vlock`, `ping`, `ping6` and `traceroute`. The other 181 are in `busybox.nosuid`.
+A BusyBox binary has one owner and one set of mode bits for all its applets. If one applet needs setuid root, they all start with it. The split limits this to a small program. With the default configuration, `busybox.suid` contains seven applets: `login`, `passwd`, `su`, `vlock`, `ping`, `ping6` and `traceroute`. The other 179 are in `busybox.nosuid`.
 
-These numbers come from running the recipe's configuration steps on the patched source, not from a finished build. On a device, `/etc/busybox.links.suid` and `/etc/busybox.links.nosuid` have the actual lists.
+These numbers come from repeating the recipe's configuration steps on the patched 1.37.0 source, not from a finished build. On a device, `/etc/busybox.links.suid` and `/etc/busybox.links.nosuid` have the actual lists.
 
 `BUSYBOX_SPLIT_SUID = "0"` saves a little space, at the cost of making the single binary setuid.
 
