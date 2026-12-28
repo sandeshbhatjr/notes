@@ -5,13 +5,13 @@ weight = 1
 
 # base-files
 
-Version 3.0.14, in the image. Read from poky commit `682da15addebe9292c26e9d0f3877fd2712fa7b5` (scarthgap).
+Version 3.0.14, in the image. Read from poky commit [`d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1) (walnascar, 5.2.4).
 
 `base-files` creates the root filesystem skeleton: the top-level directories, the `/var` symlinks and a handful of files in `/etc`. It compiles nothing; every source is a local file next to the recipe.
 
 ## The recipe
 
-`meta/recipes-core/base-files/base-files_3.0.14.bb`, in file order. Checksums are shortened.
+[`meta/recipes-core/base-files/base-files_3.0.14.bb`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/base-files/base-files_3.0.14.bb), in file order. Checksums are shortened.
 
 ### Metadata
 
@@ -44,37 +44,39 @@ SRC_URI = "file://rotation \
            file://licenses/GPL-2 \
            "
 SRC_URI:append:libc-glibc = "${@bb.utils.contains('DISTRO_FEATURES', 'systemd systemd-resolved', ' file://0001-add-nss-resolve-to-nsswitch.patch', '', d)}"
-S = "${WORKDIR}"
+S = "${WORKDIR}/sources"
+UNPACKDIR = "${S}"
 INHIBIT_DEFAULT_DEPS = "1"
 ```
 
 - `SRC_URI`: local files only. Any of them can be replaced from a bbappend. `motd`, `issue` and `issue.net` are empty files.
-- `SRC_URI:append:libc-glibc`: on glibc, and only with both `systemd` and `systemd-resolved` in `DISTRO_FEATURES`, patches `nsswitch.conf` to use `nss-resolve`.
-- `S`: local files are unpacked straight into `WORKDIR`.
+- `SRC_URI:append:libc-glibc`: on glibc, and only with both `systemd` and `systemd-resolved` in `DISTRO_FEATURES`, patches [`nsswitch.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/base-files/base-files/nsswitch.conf) to use `nss-resolve`.
+- `S`, `UNPACKDIR`: there is no archive to unpack, so the local files go straight into the source directory. `S = "${WORKDIR}"`, the old way to do this, is now an error.
 - `INHIBIT_DEFAULT_DEPS`: nothing is compiled, so no toolchain or libc is needed.
 
 ### Directory lists
 
 ```bitbake
 docdir:append = "/${P}"
-dirs1777 = "/tmp ${localstatedir}/volatile/tmp"
+dirs1777 = "/tmp ${localstatedir}/${@bb.utils.contains('FILESYSTEM_PERMS_TABLES', 'files/fs-perms-volatile-tmp.txt', 'volatile/', '', d)}tmp"
 dirs2775 = ""
 dirs555 = "/sys /proc"
 dirs755 = "/boot /dev ${base_bindir} ${base_sbindir} ${base_libdir} \
            ${sysconfdir} ${sysconfdir}/default \
            ${sysconfdir}/skel ${nonarch_base_libdir} /mnt ${ROOT_HOME} /run \
            ...
-           ${localstatedir}/${@'volatile/' if oe.types.boolean('${VOLATILE_LOG_DIR}') else ''}log \
+           ${localstatedir}/${@bb.utils.contains('FILESYSTEM_PERMS_TABLES', 'files/fs-perms-volatile-log.txt', 'volatile/', '', d)}log \
            /home ${prefix}/src ${localstatedir}/local \
            /media"
 dirs755-lsb = "/srv ${prefix}/local ${prefix}/local/bin ..."
 dirs2775-lsb = "/var/mail"
-volatiles = "${@'log' if oe.types.boolean('${VOLATILE_LOG_DIR}') else ''} tmp"
+volatiles = "${@bb.utils.contains('FILESYSTEM_PERMS_TABLES', 'files/fs-perms-volatile-log.txt', 'log', '', d)} \
+             ${@bb.utils.contains('FILESYSTEM_PERMS_TABLES', 'files/fs-perms-volatile-tmp.txt', 'tmp', '', d)}"
 ```
 
 - `docdir:append`: makes the doc directory `/usr/share/doc/base-files-3.0.14`.
 - `dirsNNNN`: plain recipe variables named after the mode their directories get. `1777` is world-writable with the sticky bit; `2775` is setgid, and empty by default.
-- The inline Python in `dirs755` creates `/var/volatile/log` or `/var/log`, depending on `VOLATILE_LOG_DIR` (`yes` by default).
+- The inline Python creates `/var/volatile/log` or `/var/log`, and `/var/volatile/tmp` or `/var/tmp`. It checks whether the matching file is in `FILESYSTEM_PERMS_TABLES`; both are by default.
 - `dirs755-lsb`, `dirs2775-lsb`: extra directories, used only with the `linuxstdbase` override.
 - `volatiles`: names in `/var` that become links into `/var/volatile`, by default `log` and `tmp`.
 
@@ -121,23 +123,23 @@ do_install () {
 ### do_install: files in /etc
 
 ```bitbake
-	install -m 0644 ${WORKDIR}/hosts ${D}${sysconfdir}/hosts
+	install -m 0644 ${S}/hosts ${D}${sysconfdir}/hosts
 	${BASEFILESISSUEINSTALL}
 
-	rotation=`cat ${WORKDIR}/rotation`
+	rotation=`cat ${S}/rotation`
 	if [ "$rotation" != "0" ]; then
-		install -m 0644 ${WORKDIR}/rotation ${D}${sysconfdir}/rotation
+		install -m 0644 ${S}/rotation ${D}${sysconfdir}/rotation
 	fi
 
-	install -m 0644 ${WORKDIR}/fstab ${D}${sysconfdir}/fstab
-	install -m 0644 ${WORKDIR}/profile ${D}${sysconfdir}/profile
+	install -m 0644 ${S}/fstab ${D}${sysconfdir}/fstab
+	install -m 0644 ${S}/profile ${D}${sysconfdir}/profile
 	sed -i 's#ROOTHOME#${ROOT_HOME}#' ${D}${sysconfdir}/profile
 	sed -i 's#@BINDIR@#${bindir}#g' ${D}${sysconfdir}/profile
-	install -m 0644 ${WORKDIR}/shells ${D}${sysconfdir}/shells
-	install -m 0755 ${WORKDIR}/share/dot.profile ${D}${sysconfdir}/skel/.profile
-	install -m 0755 ${WORKDIR}/share/dot.bashrc ${D}${sysconfdir}/skel/.bashrc
-	install -m 0644 ${WORKDIR}/host.conf ${D}${sysconfdir}/host.conf
-	install -m 0644 ${WORKDIR}/motd ${D}${sysconfdir}/motd
+	install -m 0644 ${S}/shells ${D}${sysconfdir}/shells
+	install -m 0755 ${S}/share/dot.profile ${D}${sysconfdir}/skel/.profile
+	install -m 0755 ${S}/share/dot.bashrc ${D}${sysconfdir}/skel/.bashrc
+	install -m 0644 ${S}/host.conf ${D}${sysconfdir}/host.conf
+	install -m 0644 ${S}/motd ${D}${sysconfdir}/motd
 
 	ln -sf /proc/mounts ${D}${sysconfdir}/mtab
 ```
@@ -164,20 +166,20 @@ do_install () {
 }
 
 do_install:append:libc-glibc () {
-	install -m 0644 ${WORKDIR}/nsswitch.conf ${D}${sysconfdir}/nsswitch.conf
+	install -m 0644 ${S}/nsswitch.conf ${D}${sysconfdir}/nsswitch.conf
 }
 ```
 
 - First `if`: skipped when `hostname` is empty.
 - Second `if`: BitBake expands the condition to the command `true` or `false`. Without the `ipv6` distro feature, `localhost` is removed from the `::1` line so it resolves to `127.0.0.1` only.
-- The append: `nsswitch.conf` is installed for glibc only.
+- The append: [`nsswitch.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/recipes-core/base-files/base-files/nsswitch.conf) is installed for glibc only.
 
 ### The login banner
 
 ```bitbake
 DISTRO_VERSION[vardepsexclude] += "DATE"
 do_install_basefilesissue () {
-	install -m 644 ${WORKDIR}/issue*  ${D}${sysconfdir}
+	install -m 644 ${S}/issue*  ${D}${sysconfdir}
 	if [ -n "${DISTRO_NAME}" ]; then
 		printf "${DISTRO_NAME} " >> ${D}${sysconfdir}/issue
 		printf "${DISTRO_NAME} " >> ${D}${sysconfdir}/issue.net
@@ -242,21 +244,29 @@ INSANE_SKIP:${PN} += "empty-dirs"
 
 ## Dependencies
 
-**Build time.** The recipe sets no `DEPENDS`, inherits no class explicitly, and `INHIBIT_DEFAULT_DEPS` drops the cross compiler, compiler runtime and libc that `base.bbclass` would add. What remains is mainly task dependencies from the globally inherited classes:
+**Build time.** The recipe sets no `DEPENDS`, inherits no class explicitly, and `INHIBIT_DEFAULT_DEPS` drops the cross compiler, compiler runtime and libc that [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass) would add. What remains is mainly task dependencies from the globally inherited classes:
 
-- `virtual/fakeroot-native` (pseudo) for `do_install` and packaging, from `base.bbclass`
-- `rpm-native`, `dwarfsrcfiles-native` and `file-native` for `do_package`, from `package.bbclass`
+- `virtual/fakeroot-native` (pseudo) for `do_install` and packaging, from [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass)
+- `rpm-native`, `dwarfsrcfiles-native` and `file-native` for `do_package`, from [`package.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package.bbclass)
 - `rpm-native` again for `do_package_write_rpm`, since poky defaults to `package_rpm`
 
 **Runtime.** The recipe sets no `RDEPENDS` or `RRECOMMENDS`.
 
-**Pulled in by.** `packagegroup-core-boot` lists it in `RDEPENDS`. Other recipes need it too: `useradd.bbclass` adds it to `DEPENDS` for target recipes, and to `RDEPENDS` of each package in `USERADD_PACKAGES`, because `/etc/skel` lives here. That is also why the recipe adds `/etc/skel` to `SYSROOT_DIRS`. `bash` has a runtime dependency on it as well.
+**Pulled in by.** `packagegroup-core-boot` lists it in `RDEPENDS`. Other recipes need it too: [`useradd.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/useradd.bbclass) adds it to `DEPENDS` for target recipes, and to `RDEPENDS` of each package in `USERADD_PACKAGES`, because `/etc/skel` lives here. That is also why the recipe adds `/etc/skel` to `SYSROOT_DIRS`. `bash` has a runtime dependency on it as well.
 
 ## /var symlinks and volatile storage
 
 `/var/log` and `/var/tmp` are links into `/var/volatile`, which the stock `fstab` mounts as tmpfs, so logs do not survive a reboot. `/var/run` and `/var/lock` point into `/run`, also a tmpfs. With sysvinit, the directories behind these links are listed in the `volatiles` file of `initscripts` and created at boot.
 
-`VOLATILE_LOG_DIR = "no"` makes `/var/log` a real directory. It has to be set globally (distro or `local.conf`) and not in a `base-files` bbappend, because `initscripts` reads it too, and `bitbake.conf` uses it to choose the permissions table (`fs-perms.txt` or `fs-perms-persistent-log.txt`).
+Which of the two are volatile is decided by `FILESYSTEM_PERMS_TABLES`. [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) sets it to three files:
+
+```bitbake
+FILESYSTEM_PERMS_TABLES ?=  "files/fs-perms.txt \
+                             files/fs-perms-volatile-log.txt \
+                             files/fs-perms-volatile-tmp.txt"
+```
+
+Leaving out [`files/fs-perms-volatile-log.txt`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/files/fs-perms-volatile-log.txt) makes `/var/log` a real directory, so logs persist. Leaving out the `tmp` file does the same for `/var/tmp`. Set it globally (distro or `local.conf`) and not in a `base-files` bbappend, because `initscripts`, `systemd` and packaging read it too. It replaces `VOLATILE_LOG_DIR` and `VOLATILE_TMP_DIR`, which are obsolete.
 
 ## Hostname
 
@@ -272,7 +282,7 @@ An empty value means no `/etc/hostname` is written, which suits systems that get
 
 - `FILES:${PN} = "/"` claims everything, so `${PN}-doc` has to come first in `PACKAGES` to get its files.
 - `PACKAGE_ARCH` is the machine architecture, which fits the machine-specific hostname and `fstab`.
-- `base-files` is in `SIGGEN_EXCLUDERECIPES_ABISAFE` in `meta/conf/layer.conf`, so changing it does not trigger a rebuild of the target recipes that depend on it. Images are the exception and are rebuilt.
+- `base-files` is in `SIGGEN_EXCLUDERECIPES_ABISAFE` in [`meta/conf/layer.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/layer.conf), so changing it does not trigger a rebuild of the target recipes that depend on it. Images are the exception and are rebuilt.
 
 ## Customising fstab
 
