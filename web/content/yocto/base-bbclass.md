@@ -245,33 +245,16 @@ Base also adds to the `depends` flag of several tasks, for pseudo and for the na
 
 ### From the inherited classes
 
-The settings that [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass), [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) and the other inherited classes add for every recipe:
+The classes base inherits have their own notes, with their tasks, functions and variables:
 
-| Variable | Class | What changing it does |
-|---|---|---|
-| `PATCHTOOL` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | `quilt` (default), `patch` or `git`. |
-| `PATCHRESOLVE` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | `noop` (default) fails on a bad patch; `user` opens a shell to fix it. |
-| `PATCH_COMMIT_FUNCTIONS` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | With `git`, `"1"` also commits changes made between unpack and patch. |
-| `PATCH_GIT_USER_NAME`, `PATCH_GIT_USER_EMAIL` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | Identity for those commits. |
-| `PATCHDEPENDENCY` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | Native tools `do_patch` depends on. |
-| `QUILTRCFILE` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | The quilt configuration, so your own does not interfere. |
-| `OE_TERMINAL` | [`terminal`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/terminal.bbclass) | Which terminal is opened for `devshell` and patch resolution. |
-| `OE_TERMINAL_EXPORTS` | [`terminal`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/terminal.bbclass) | Variables passed into it. |
-| `XAUTHORITY`, `SHELL` | [`terminal`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/terminal.bbclass) | Defaults for the terminal session. |
-| `SYSROOT_DIRS` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Directories of `${D}` shared with other recipes: headers, libraries, `datadir`. |
-| `SYSROOT_DIRS_NATIVE` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Added for native and cross recipes, such as `bindir`. |
-| `SYSROOT_DIRS_IGNORE` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Removed again, such as man pages and locales. |
-| `SYSROOT_PREPROCESS_FUNCS` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Functions run on the staged files. |
-| `SYSROOT_DESTDIR` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Where the files are staged. |
-| `INHIBIT_SYSROOT_STRIP` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | `"1"` keeps staged binaries unstripped. |
-| `SSTATECREATEFUNCS` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Functions run when shared state is created. `staging` adds one that records sysroot dependencies. |
-| `POPULATESYSROOTDEPS` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | The binutils dependency needed for stripping. |
-| `MIRRORS` | [`mirrors`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/mirrors.bbclass) | Fallback locations, tried after `SRC_URI` fails. |
-| `PREMIRRORS` | [`mirrors`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/mirrors.bbclass) | Locations tried before `SRC_URI`. |
-| `BB_GIT_SHALLOW` | [`mirrors`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/mirrors.bbclass) | Turned on for a few large repositories, such as glibc and llvm. |
-| `CLEANFUNCS` | [`utility-tasks`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utility-tasks.bbclass) | Extra functions run by `do_clean`. |
-| `LOGFIFO` | [`logging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/logging.bbclass) | The pipe used by `bbnote` and similar. Internal. |
-| `METADATA_BRANCH`, `METADATA_REVISION` | [`metadata_scm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/metadata_scm.bbclass) | The git branch and commit of the metadata. Computed. |
+- [patch.bbclass]({{< relref "patch-bbclass.md" >}}): applying patches
+- [staging.bbclass]({{< relref "staging-bbclass.md" >}}): publishing files to, and filling, sysroots
+- [mirrors.bbclass]({{< relref "mirrors-bbclass.md" >}}): fallback locations for downloads
+- [utils.bbclass]({{< relref "utils-bbclass.md" >}}): helper functions
+- [utility-tasks.bbclass]({{< relref "utility-tasks-bbclass.md" >}}): `do_clean`, `do_listtasks` and `do_checkuri`
+- [logging.bbclass]({{< relref "logging-bbclass.md" >}}): `bbnote`, `bbfatal` and similar
+- [metadata_scm.bbclass]({{< relref "metadata_scm-bbclass.md" >}}): the commit of the metadata
+- [terminal.bbclass]({{< relref "terminal-bbclass.md" >}}): interactive terminals, inherited through [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass)
 
 ## How the variable list was extracted
 
@@ -297,7 +280,7 @@ The rest was done by hand:
 
 - **Helper functions:** the patterns only see names written in [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass). Variables read by functions it calls came from reading those functions: `base_set_filespath` ([`utils.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utils.bbclass)), and [`license.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/license.py), [`utils.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/utils.py), [`reproducible.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/reproducible.py) and [`buildcfg.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/buildcfg.py) in [`meta/lib/oe`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe).
 - **Names passed as arguments:** `HOSTTOOLS`, for instance, is only visible as an argument to `setup_hosttools_dir`.
-- **Inherited classes:** patterns 1, 2 and 4 were run on the classes base inherits. Only variables that act as settings are listed, not everything those classes read.
+- **Inherited classes:** the same patterns were run on each class base inherits. The results are in the note on that class.
 - **Defaults:** looked up in [`meta/conf/bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf), which sets most of the variables that base only reads.
 
 A script then checked that every name found in [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass) appears in this note. To see where one variable gets its final value in a real build, use `bitbake-getvar -r <recipe> <variable>`, which prints every assignment with its file and line.
