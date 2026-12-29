@@ -32,14 +32,92 @@ Steps 1 to 3 happen once. Each recipe is then parsed on top of a copy of the res
 
 ### The global INHERIT list
 
-`INHERIT` (uppercase) is a configuration variable and affects every recipe. `inherit` (lowercase) is a line in a recipe and affects only that one. With poky's defaults, `INHERIT` contains:
+`INHERIT` (uppercase) is a configuration variable and affects every recipe. `inherit` (lowercase) is a line in a recipe and affects only that one.
 
-- [`package_rpm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package_rpm.bbclass), from `PACKAGE_CLASSES`: packaging
-- [`buildstats`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/buildstats.bbclass), from `USER_CLASSES`: build timings
-- [`debian`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/debian.bbclass), [`devshell`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/devshell.bbclass), [`sstate`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sstate.bbclass), [`license`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/license.bbclass), [`remove-libtool`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/remove-libtool.bbclass) and [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass), from `INHERIT_DISTRO`
-- [`poky-sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/classes/poky-sanity.bbclass), [`uninative`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/uninative.bbclass) and [`sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sanity.bbclass): checks on the setup, and a common libc for native tools
+No single file sets the list. Each configuration file can add to it with `+=`, and BitBake reads the result once, after the last file. With poky's default settings it ends up as:
 
-`bitbake-getvar INHERIT` shows the list for a build and which file added each entry.
+```bitbake
+INHERIT = "poky-sanity uninative create-spdx package_rpm buildstats debian devshell sstate license remove-libtool create-spdx sanity"
+```
+
+#### Where the entries come from
+
+The files are read in this order, set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf). An entry added with `+=` lands after those from the files above it.
+
+| File | Adds by default | Notes |
+|---|---|---|
+| `bblayers.conf`, then each `layer.conf` | nothing | Read before [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf). A layer can add a class here, but it then applies to every build that uses the layer. |
+| `site.conf`, `auto.conf`, `local.conf` | nothing | Your own additions. The default `local.conf` sets `USER_CLASSES`, but not `INHERIT`. |
+| Configuration fragments | nothing | The files named in `OE_FRAGMENTS`. |
+| Multiconfig file | nothing | Applies only to that multiconfig. |
+| Machine and SDK machine files | nothing | Possible, but a class rarely belongs to one machine. |
+| [`poky.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/conf/distro/poky.conf) | [`poky-sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/classes/poky-sanity.bbclass), [`uninative`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/uninative.bbclass), [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass) | The distro file, chosen by `DISTRO`. |
+| [`defaultsetup.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/distro/defaultsetup.conf) | [`package_rpm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package_rpm.bbclass), [`buildstats`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/buildstats.bbclass), [`debian`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/debian.bbclass), [`devshell`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/devshell.bbclass), [`sstate`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sstate.bbclass), [`license`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/license.bbclass), [`remove-libtool`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/remove-libtool.bbclass), [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass) | From the three variables below. Read for every distro. |
+| [`sanity.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/sanity.conf) | [`sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sanity.bbclass) | Always added. |
+
+Two more classes depend on what you build: [`multilib.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/multilib.conf) adds [`multilib_global`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/multilib_global.bbclass) when `local.conf` includes it, and the `poky-bleeding` distro adds the [`poky-bleeding`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/classes/poky-bleeding.bbclass) class.
+
+On the command line, `bitbake -r file.conf` reads an extra file before all of these, and `-R file.conf` after them.
+
+#### The three variables behind it
+
+Most of the list comes from one line in [`defaultsetup.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/distro/defaultsetup.conf):
+
+```bitbake
+USER_CLASSES ?= ""
+PACKAGE_CLASSES ?= "package_ipk"
+INHERIT_DISTRO ?= "debian devshell sstate license remove-libtool create-spdx"
+INHERIT += "${PACKAGE_CLASSES} ${USER_CLASSES} ${INHERIT_DISTRO}"
+```
+
+All three use `?=`, so the first file to set one decides:
+
+| Variable | Meant for | Value in poky |
+|---|---|---|
+| `PACKAGE_CLASSES` | Package formats. The first one is used to build images. | `package_rpm`, set in [`poky.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/conf/distro/poky.conf). Without a distro it is `package_ipk`. |
+| `USER_CLASSES` | Optional extras chosen per build | `buildstats`, set in the default `local.conf`. Empty if your `local.conf` does not set it. |
+| `INHERIT_DISTRO` | Classes the distro wants for every recipe | The default above. A distro can replace it. |
+
+#### What each class does
+
+| Class | Purpose |
+|---|---|
+| [`package_rpm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package_rpm.bbclass) | Splits the output into packages and writes RPMs |
+| [`buildstats`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/buildstats.bbclass) | Records build times and resource use |
+| [`debian`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/debian.bbclass) | Renames library packages the Debian way, such as `libz1` |
+| [`devshell`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/devshell.bbclass) | `do_devshell` and `do_pydevshell` |
+| [`sstate`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sstate.bbclass) | The shared state cache |
+| [`license`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/license.bbclass) | Collects licence texts, with `do_populate_lic` |
+| [`remove-libtool`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/remove-libtool.bbclass) | Deletes `.la` files after `do_install` |
+| [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass) | Writes the software bill of materials |
+| [`uninative`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/uninative.bbclass) | A common libc, so native tools can be shared between hosts |
+| [`poky-sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/classes/poky-sanity.bbclass) | Checks and updates poky's own configuration files |
+| [`sanity`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/sanity.bbclass) | Checks the host and the configuration before a build |
+
+#### From the list to loaded classes
+
+- **Order:** BitBake loads `base`, then the list from left to right. A later class can override what an earlier one set.
+- **Duplicates:** a class is loaded only the first time. [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass) is listed twice and loaded once.
+- **Nested classes:** these classes inherit others. The 12 entries above, together with `base`, load 27 classes. [`package_rpm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package_rpm.bbclass), for example, brings in [`package`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package.bbclass), [`packagedata`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/packagedata.bbclass) and [`insane`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/insane.bbclass).
+- **Where a class is searched:** `classes-global`, then `classes`, in the directories of `BBPATH`. A class in `classes-recipe`, such as [`autotools`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/autotools.bbclass), cannot be used here and stops BitBake with "Could not inherit file".
+- **Timing:** the list is read once, before any class is loaded. Changing `INHERIT` in a class or a recipe has no effect.
+
+#### Changing the list
+
+These go in `local.conf` or the distro file:
+
+| To | Use |
+|---|---|
+| Add a class | `INHERIT += "rm_work"` |
+| Add it at the very end | `INHERIT:append = " rm_work"` |
+| Remove a class | `INHERIT:remove = "create-spdx"` |
+| Change the package format | `PACKAGE_CLASSES = "package_ipk"` |
+| Turn off the optional extras | `USER_CLASSES = ""` |
+
+- `:remove` takes out every copy, wherever it came from. Removing [`create-spdx`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/create-spdx.bbclass) from `INHERIT_DISTRO` alone is not enough, because [`poky.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta-poky/conf/distro/poky.conf) adds it a second time.
+- `INHERIT = "..."` in `local.conf` does not clear the list, because the files read later still add to it. In a distro file it does drop what `local.conf` added, so use `+=` there.
+
+`bitbake-getvar INHERIT` shows the final list and which file and line added each part.
 
 ### Who wins
 
