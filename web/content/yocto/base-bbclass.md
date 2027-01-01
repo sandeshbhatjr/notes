@@ -1,0 +1,297 @@
++++
+title = 'base.bbclass'
+weight = 100
++++
+
+# base.bbclass
+
+Read from poky commit [`d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1) (walnascar, 5.2.4), file [`meta/classes-global/base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass).
+
+[`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass) turns a recipe, which is mostly a list of variables, into something that can be built. It defines the main tasks and their order, adds the default toolchain dependencies, and runs a set of checks on every recipe as it is parsed.
+
+BitBake loads it for every recipe without being asked. [How recipes are constructed]({{< relref "recipes.md" >}}) explains how, which values win, and how to extend or replace its tasks.
+
+Base itself inherits [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass), [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass), [`mirrors`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/mirrors.bbclass), [`utils`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utils.bbclass), [`utility-tasks`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utility-tasks.bbclass), [`logging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/logging.bbclass) and [`metadata_scm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/metadata_scm.bbclass), so every recipe gets those too. [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) in turn inherits [`terminal`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes/terminal.bbclass).
+
+## The tasks
+
+The normal order is:
+
+```text
+do_fetch -> do_unpack -> do_patch -> do_configure -> do_compile -> do_install -> do_populate_sysroot -> do_build
+```
+
+`do_prepare_recipe_sysroot` runs between `do_fetch` and `do_configure`, and `do_deploy_source_date_epoch` between `do_patch` and `do_configure`.
+
+### Defined in base
+
+| Task | What it does by default |
+|---|---|
+| `do_fetch` | Downloads everything in `SRC_URI` to `DL_DIR`. Has network access, which build tasks do not get by default. |
+| `do_unpack` | Unpacks the sources into `UNPACKDIR`, then records the source date used for reproducible builds. |
+| `do_configure` | Configures nothing. If the task hash changed since the last run, it runs `make clean` and deletes old `.la` files. |
+| `do_compile` | Runs `oe_runmake` if `${B}` has a makefile, otherwise only logs "nothing to compile". |
+| `do_install` | Empty. `${D}` is wiped and recreated first. |
+| `do_build` | Runs no code (`noexec`). It is the default target, there to pull in the other tasks. |
+| `do_deploy_source_date_epoch` | Saves the source date in the shared state cache, so it survives when `do_unpack` is skipped. |
+| `do_cleansstate` | `do_clean`, plus removal of the recipe's shared state files. |
+| `do_cleanall` | `do_cleansstate`, plus removal of its downloads. |
+
+The compile step shows how little is assumed:
+
+```bitbake
+base_do_compile() {
+	if [ -e Makefile -o -e makefile -o -e GNUmakefile ]; then
+		oe_runmake || die "make failed"
+	else
+		bbnote "nothing to compile"
+	fi
+}
+```
+
+### From the classes base inherits
+
+| Task | Class | What it does |
+|---|---|---|
+| `do_patch` | [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass) | Applies the patches in `SRC_URI`. |
+| `do_prepare_recipe_sysroot` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Fills the recipe's private sysroots from its `DEPENDS`. |
+| `do_populate_sysroot` | [`staging`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/staging.bbclass) | Stages files from `${D}` for other recipes to build against. |
+| `do_clean` | [`utility-tasks`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utility-tasks.bbclass) | Deletes the work directory and stamps. |
+| `do_checkuri` | [`utility-tasks`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utility-tasks.bbclass) | Checks that the `SRC_URI` entries are reachable. |
+| `do_listtasks` | [`utility-tasks`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utility-tasks.bbclass) | Lists the recipe's tasks. |
+
+### Not from base
+
+Every recipe normally has these as well, but through the global `INHERIT` list:
+
+- `do_package`, `do_packagedata`, `do_package_qa`, `do_recipe_qa` and `do_package_write_rpm`: from `PACKAGE_CLASSES`, which is [`package_rpm`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/package_rpm.bbclass) in poky
+- `do_populate_lic`, `do_devshell` and `do_pydevshell`: from `INHERIT_DISTRO`, through [`license`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/license.bbclass) and [`devshell`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/devshell.bbclass)
+
+## Work done while parsing
+
+An anonymous Python function in base runs for every recipe. In order, it:
+
+1. Adds backfilled distro and machine features.
+2. Skips the recipe if `SKIP_RECIPE` names it.
+3. Turns `PACKAGECONFIG` into dependencies and configure arguments.
+4. Stops with an error if `LICENSE` is missing, and skips the recipe if its `LICENSE_FLAGS` are not accepted.
+5. Runs `do_install` and packaging under pseudo (fakeroot), except for native and cross recipes.
+6. Skips the recipe if the machine, host or licence is incompatible.
+7. Adds the native tools needed to fetch and unpack `SRC_URI`.
+8. Makes the recipe machine-specific if it uses machine-specific files.
+
+A skipped recipe is not an error until something needs it. An event handler in base also creates the `hosttools` directory, prints the build banner, and skips providers of a `virtual/` target that are not the preferred one.
+
+## Variables
+
+This list covers every variable that [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass) sets or reads, including those read by the helper functions it calls. "Unset" means neither base nor [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) gives a default.
+
+### Dependencies
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `INHIBIT_DEFAULT_DEPS` | unset | Drops the default toolchain and libc dependencies. Any non-empty value counts, even `"0"`. |
+| `BASE_DEFAULT_DEPS` | `virtual/cross-cc`, `virtual/compilerlibs`, `virtual/libc` | The default dependencies themselves. |
+| `BASEDEPENDS` | `BASE_DEFAULT_DEPS` for target and nativesdk, otherwise empty | What actually gets prepended to `DEPENDS`. Normally left alone. |
+| `DEPENDS` | empty | Build dependencies. Base adds to it with `:prepend`, so `DEPENDS = "..."` in a recipe does not lose the defaults. |
+| `PROVIDES` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Checked for `virtual/` names against the preferred provider. |
+| `PREFERRED_PROVIDER_virtual/x` | set by distro or machine | Other recipes that provide `virtual/x` are skipped. |
+| `BB_MULTI_PROVIDER_ALLOWED` | a few names such as `virtual/libintl` | `virtual/` names exempt from that rule. |
+
+### PACKAGECONFIG
+
+```bitbake
+PACKAGECONFIG ??= "ssl"
+PACKAGECONFIG[ssl] = "--with-ssl,--without-ssl,openssl,ca-certificates,,gnutls"
+```
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `PACKAGECONFIG` | unset | The list of enabled options. |
+| `PACKAGECONFIG[x]` | unset | Up to six fields: argument if on, argument if off, `DEPENDS`, `RDEPENDS`, `RRECOMMENDS`, conflicting options. |
+| `PACKAGECONFIG_CONFARGS` | empty | The collected arguments. [`autotools`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/autotools.bbclass), [`cmake`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/cmake.bbclass), [`meson`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-recipe/meson.bbclass) and others pass them on; a recipe with its own `do_configure` has to do so itself. |
+| `RDEPENDS:${PN}`, `RRECOMMENDS:${PN}` | set by recipe | Extended by fields four and five. |
+| `MLPREFIX` | empty | Multilib prefix, such as `lib32-`, added to those dependencies. |
+
+### Sources and file search
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `SRC_URI` | empty | What to fetch. Its schemes and file extensions also add tools: `git://` adds `git-native`, `.zip` adds `unzip-native`. |
+| `DL_DIR` | `${TOPDIR}/downloads` | Where downloads are kept. Can be shared between builds. |
+| `FILESPATH` | `${BP}`, `${BPN}` and `files` next to the recipe | Where `file://` entries are searched. Use `FILESEXTRAPATHS` instead of setting it. |
+| `FILESEXTRAPATHS` | empty in effect | Extra directories searched first. The usual first line of a bbappend. |
+| `FILESOVERRIDES` | architecture, machine and distro overrides | Subdirectories tried in each directory, most specific first. |
+| `THISDIR` | directory of the file being parsed | Only correct with `:=`, because the file being parsed changes. |
+| `FILE`, `FILE_DIRNAME` | set by BitBake | The recipe file and its directory. Read-only in practice. |
+| `BP`, `BPN` | from the recipe name | Used to build `FILESPATH`. |
+| `LIC_FILES_CHKSUM` | set by recipe | Licence files outside the source tree become inputs of `do_fetch`. |
+| `EXTRANATIVEPATH` | unset | Subdirectories of the native `bin` to add to `PATH`, for example `python3-native`. |
+| `PATH` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Base prepends the `EXTRANATIVEPATH` directories. |
+| `STAGING_BINDIR_NATIVE` | in the native sysroot | Where those subdirectories are looked up. |
+
+### Directories
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `WORKDIR` | per recipe, under `TMPDIR` | The recipe's private work directory. |
+| `UNPACKDIR` | `${WORKDIR}/sources-unpack` | Where `do_unpack` puts the sources. It is emptied first. |
+| `S` | `${WORKDIR}/${BP}` | The source tree. Set it when the archive unpacks elsewhere, for example `${WORKDIR}/git`. `${WORKDIR}` itself is an error. |
+| `B` | `${S}` | Where configure, compile and install run. A separate directory gives an out-of-tree build. |
+| `D` | `${WORKDIR}/image` | Where `do_install` installs to. Used, not changed. |
+| `TMPDIR` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Used to tell build files from external licence files. |
+
+`do_unpack` has a compatibility step for recipes written before `UNPACKDIR`. If `S` is under `WORKDIR` but outside `UNPACKDIR`, as with the default `S` or `${WORKDIR}/git`, it moves the unpacked directory there.
+
+### Configure, compile and install
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `CLEANBROKEN` | `"0"` | `"1"` skips `make clean` on reconfigure, for makefiles whose clean target is missing or broken. |
+| `CONFIGURESTAMPFILE` | `${WORKDIR}/configure.sstate` | Stores the last configure hash. Empty turns the clean-up off. |
+| `BB_TASKHASH` | set by BitBake | The hash that is compared. Read-only. |
+| `MAKE` | `make` | The command `oe_runmake` runs. |
+| `EXTRA_OEMAKE` | empty | Arguments for every `oe_runmake` call. |
+| `PARALLEL_MAKE` | `-j` and the CPU count | Added to `EXTRA_OEMAKE` in `do_compile`, by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf). Empty it for makefiles that break in parallel. |
+| `PARALLEL_MAKEINST` | `${PARALLEL_MAKE}` | The same for `do_install`. |
+
+### Skipping recipes
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `SKIP_RECIPE[pn]` | unset | Skips recipe `pn`; the value is the reason shown. |
+| `COMPATIBLE_MACHINE` | unset | Regular expression that one of `MACHINEOVERRIDES` must match. |
+| `COMPATIBLE_HOST` | unset | Regular expression that `HOST_SYS` must match. |
+| `LICENSE` | `INVALID` | Must be set, or parsing fails. |
+| `LICENSE_FLAGS` | unset | Marks a recipe as needing explicit acceptance, for example `commercial`. |
+| `LICENSE_FLAGS_ACCEPTED` | unset | The flags you accept. |
+| `LICENSE_FLAGS_DETAILS[flag]` | unset | Extra text for the skip message. |
+| `INCOMPATIBLE_LICENSE` | unset | Licences to refuse. The recipe is skipped only if all its packages are affected. |
+| `INCOMPATIBLE_LICENSE_EXCEPTIONS` | unset | `package:licence` pairs to allow anyway. |
+| `PARSE_ALL_RECIPES` | unset | `"1"` turns off the machine, host and licence checks. |
+| `SOURCE_MIRROR_FETCH` | unset | `"1"` turns off the host, licence and preferred provider checks, for filling a source mirror. |
+| `MACHINE`, `MACHINEOVERRIDES`, `HOST_SYS` | from the configuration | What the checks compare against. |
+
+### Architecture and packages
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `PACKAGE_ARCH` | `${TUNE_PKGARCH}` | Switched to `MACHINE_ARCH` when a `file://` source comes from a directory named after the machine. |
+| `SRC_URI_OVERRIDES_PACKAGE_ARCH` | unset | `"0"` turns that switch off. |
+| `PACKAGE_ARCH_<package>` | unset | If one package is machine-specific, the whole recipe becomes so, with a warning. |
+| `MACHINE_ARCH` | from `MACHINE` | The machine-specific architecture name. |
+| `PACKAGES` | the standard split | The packages checked for licences and architecture. |
+| `PACKAGE_ARCHS`, `TARGET_OS`, `TARGET_VENDOR` | from the configuration | Combined into the two triplet variables below. |
+| `MULTILIB_VARIANTS` | empty | Adds the multilib variants to `PKGMLTRIPLETS`. |
+| `PKGTRIPLETS`, `PKGMLTRIPLETS` | computed | Search order for package data, without and with multilibs. |
+| `CLASSOVERRIDE` | `class-target` | Makes `:class-target` work. The native, cross and SDK classes change it. |
+| `OVERRIDES` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Read when computing the multilib triplets. |
+
+### Reproducible builds and shared state
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `SOURCE_DATE_EPOCH` | read from `SDE_FILE` | The timestamp build tools use instead of the current time. |
+| `SOURCE_DATE_EPOCH_FALLBACK` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Used when no date can be found in the sources. |
+| `SDE_DIR`, `SDE_FILE`, `SDE_DEPLOYDIR` | under `WORKDIR` | Where the date is stored. |
+| `SSTATETASKS` | tasks added by each class | Tasks cached in shared state. Base adds `do_deploy_source_date_epoch`. |
+| `SIGGEN_EXCLUDE_SAFE_RECIPE_DEPS` | set in [`layer.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/layer.conf) | Dependencies that do not cause rebuilds. Base merges the lists of all multiconfigs. |
+
+### Global settings
+
+These belong in `local.conf` or the distro, not in a recipe.
+
+| Variable | Default | What changing it does |
+|---|---|---|
+| `BB_DEFAULT_TASK` | `build` | The task run when `bitbake foo` has no `-c`. |
+| `HOSTTOOLS` | a fixed list | Host commands the build may use. A missing one stops the build. |
+| `HOSTTOOLS_NONFATAL` | a shorter list | The same, but a missing one is ignored. |
+| `HOSTTOOLS_DIR` | `${TMPDIR}/hosttools` | Where they are linked. |
+| `BB_ORIGENV` | set by BitBake | The original environment, whose `PATH` is used to find them. |
+| `BUILDCFG_FUNCS` | three functions | Functions that produce the build banner. |
+| `BUILDCFG_HEADER` | `Build Configuration:` | The banner title. Empty hides the banner. |
+| `BUILDCFG_VARS` | `MACHINE`, `DISTRO` and others | Variables shown in the banner. |
+| `BUILDCFG_NEEDEDVARS` | `TARGET_ARCH TARGET_OS` | Variables that must be set for a build to start. |
+| `BBLAYERS` | from `bblayers.conf` | The layers whose revisions are shown in the banner. |
+| `NATIVELSBSTRING` | detected | The name of the host distribution. |
+| `ORIGNATIVELSBSTRING` | copy of the above | Keeps the detected value if another class changes the first. |
+| `LSB_DISTRO_ADJUST` | unset | Name of a function that adjusts the detected host name. |
+| `BB_VERSION` | set by base | The BitBake version. |
+| `DISTRO_FEATURES`, `MACHINE_FEATURES` | from the configuration | Base appends the backfilled features. |
+| `DISTRO_FEATURES_BACKFILL`, `MACHINE_FEATURES_BACKFILL` | set by [`bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf) | Features added automatically, such as `sysvinit`. |
+| `DISTRO_FEATURES_BACKFILL_CONSIDERED`, `MACHINE_FEATURES_BACKFILL_CONSIDERED` | unset | Features you do not want backfilled. |
+
+`PN`, the recipe name, is read throughout. `SOURCE_BASEDIR` is internal to `do_unpack`, which uses it to find the source date.
+
+### Task flags
+
+Flags can be changed per task, for example `do_compile[noexec] = "1"`.
+
+| Flag set by base | Meaning |
+|---|---|
+| `do_fetch[network]` | Allows network access. |
+| `do_fetch[dirs]` | Directories created first; the task runs in the last one. |
+| `do_configure[dirs]`, `do_compile[dirs]`, `do_install[dirs]` | The same, set to `${B}`. |
+| `do_unpack[cleandirs]`, `do_install[cleandirs]` | Directories emptied first: `${UNPACKDIR}` and `${D}`. |
+| `do_fetch[file-checksums]`, `do_fetch[prefuncs]` | Make the task rerun when local files or source hashes change. |
+| `do_unpack[postfuncs]` | Writes the source date after unpacking. |
+| `do_install[fakeroot]`, `do_package[fakeroot]`, `do_devshell[fakeroot]` | Run under pseudo, so files can be owned by root. |
+| `do_deploy_source_date_epoch[dirs]`, `do_deploy_source_date_epoch[sstate-plaindirs]` | Where the date is collected for shared state. |
+| `do_build[noexec]` | The task has no code to run. |
+| `do_build[recrdeptask]` | Also runs `do_deploy` for everything in the dependency tree. |
+| `do_cleansstate[nostamp]`, `do_cleanall[nostamp]` | Always run, never considered up to date. |
+
+Base also adds to the `depends` flag of several tasks, for pseudo and for the native tools derived from `SRC_URI`.
+
+### From the inherited classes
+
+The classes base inherits have their own notes, with their tasks, functions and variables:
+
+- [patch.bbclass]({{< relref "patch-bbclass.md" >}}): applying patches
+- [staging.bbclass]({{< relref "staging-bbclass.md" >}}): publishing files to, and filling, sysroots
+- [mirrors.bbclass]({{< relref "mirrors-bbclass.md" >}}): fallback locations for downloads
+- [utils.bbclass]({{< relref "utils-bbclass.md" >}}): helper functions
+- [utility-tasks.bbclass]({{< relref "utility-tasks-bbclass.md" >}}): `do_clean`, `do_listtasks` and `do_checkuri`
+- [logging.bbclass]({{< relref "logging-bbclass.md" >}}): `bbnote`, `bbfatal` and similar
+- [metadata_scm.bbclass]({{< relref "metadata_scm-bbclass.md" >}}): the commit of the metadata
+- [terminal.bbclass]({{< relref "terminal-bbclass.md" >}}): interactive terminals, inherited through [`patch`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/patch.bbclass)
+
+## How the variable list was extracted
+
+The names were pulled out of the class with `grep` rather than collected by reading. Variables appear in four forms, so there is one pattern for each. Run from the root of the poky checkout:
+
+```bash
+F=meta/classes-global/base.bbclass
+
+# 1. Assigned in BitBake syntax, including flags such as do_fetch[network]
+grep -nE '^(export )?[A-Za-z_][A-Za-z0-9_:${}-]*(\[[^]]+\])? *(\?\?=|\?=|:=|\+=|=\+|\.=|=\.|=)' $F
+
+# 2. Read from Python
+grep -oE "(getVar|getVarFlags?|typed_value)\(['\"][^'\"]+" $F | sort -u
+
+# 3. Written from Python
+grep -nE "(setVar|appendVar|setVarFlag|appendVarFlag|delVar)\(" $F
+
+# 4. Expanded in shell code or in other values
+grep -oE '\$\{[A-Za-z_]+\}' $F | sort -u
+```
+
+The rest was done by hand:
+
+- **Helper functions:** the patterns only see names written in [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass). Variables read by functions it calls came from reading those functions: `base_set_filespath` ([`utils.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/utils.bbclass)), and [`license.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/license.py), [`utils.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/utils.py), [`reproducible.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/reproducible.py) and [`buildcfg.py`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe/buildcfg.py) in [`meta/lib/oe`](https://github.com/yoctoproject/poky/tree/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/lib/oe).
+- **Names passed as arguments:** `HOSTTOOLS`, for instance, is only visible as an argument to `setup_hosttools_dir`.
+- **Inherited classes:** the same patterns were run on each class base inherits. The results are in the note on that class.
+- **Defaults:** looked up in [`meta/conf/bitbake.conf`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/conf/bitbake.conf), which sets most of the variables that base only reads.
+
+A script then checked that every name found in [`base.bbclass`](https://github.com/yoctoproject/poky/blob/d0b46a6624ec9c61c47270745dd0b2d5abbe6ac1/meta/classes-global/base.bbclass) appears in this note. To see where one variable gets its final value in a real build, use `bitbake-getvar -r <recipe> <variable>`, which prints every assignment with its file and line.
+
+## Newer releases
+
+Compared with openembedded-core master at [`d84f700`](https://github.com/openembedded/openembedded-core/tree/d84f700f340b10da635f06bc29265bccdbb0dec0) (27 December 2026):
+
+- **Unpacking:** `UNPACKDIR` becomes `${WORKDIR}/sources` and `S` defaults to `${UNPACKDIR}/${BP}`. The compatibility step is gone, so `S = "${WORKDIR}/git"` needs changing.
+- **Toolchain:** `TOOLCHAIN` and `PREFERRED_TOOLCHAIN_TARGET`, `_NATIVE` and `_SDK` select the compiler, `gcc` by default.
+- **Host tools per recipe:** `RECIPE_HOSTTOOLS` requests extra host commands for one recipe. Base fills it from `SRC_URI`, for example `ssh` for git over SSH.
+- **Booleans:** `INHIBIT_DEFAULT_DEPS` and `CLEANBROKEN` are read as real booleans, so `INHIBIT_DEFAULT_DEPS = "0"` means off.
+- **Unpack tools:** `.zip` uses `libarchive-native`, and `.bz2` gets an explicit `bzip2-native` dependency.
+- **Removed from base:** `LSB_DISTRO_ADJUST` and the feature backfilling.
